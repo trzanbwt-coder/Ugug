@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>تطبيق اتصال فاخر - VIP Connect</title>
+    
+    <!-- Tailwind CSS للتصميم الفخم -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Font Awesome للأيقونات -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- PeerJS لتقنية الاتصال من نظير لنظير (WebRTC) -->
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+
+    <style>
+        /* إعدادات خطوط والوان إضافية */
+        @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Tajawal', sans-serif;
+            background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+            color: #ffffff;
+            min-height: 100vh;
+            overflow: hidden; /* لمنع التمرير الزائد وإعطاء إحساس التطبيق */
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 215, 0, 0.2);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        .gold-text {
+            background: linear-gradient(to right, #bf953f, #fcf6ba, #b38728, #fbf5b7, #aa771c);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .gold-btn {
+            background: linear-gradient(135deg, #d4af37, #aa771c);
+            color: #000;
+            transition: all 0.3s ease;
+        }
+        
+        .gold-btn:hover {
+            background: linear-gradient(135deg, #fcf6ba, #d4af37);
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(212, 175, 55, 0.4);
+        }
+
+        /* تنسيق الفيديو */
+        #remote-video {
+            width: 100%;
+            height: 100vh;
+            object-fit: cover;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 10;
+        }
+
+        #local-video {
+            width: 120px;
+            height: 160px;
+            object-fit: cover;
+            position: absolute;
+            bottom: 100px;
+            right: 20px;
+            border-radius: 12px;
+            border: 2px solid #d4af37;
+            z-index: 20;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+
+        .call-controls {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 30;
+            display: flex;
+            gap: 20px;
+            padding: 15px 30px;
+            border-radius: 50px;
+        }
+        
+        .control-btn {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        /* شاشة التحميل */
+        #loader {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: #0f2027;
+            z-index: 100;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+    </style>
+</head>
+<body class="relative">
+
+    <!-- شاشة التحميل -->
+    <div id="loader">
+        <i class="fa-solid fa-gem text-5xl gold-text mb-4 animate-bounce"></i>
+        <h2 class="text-2xl font-bold gold-text">VIP Connect</h2>
+        <p class="text-gray-400 mt-2 text-sm">جاري إنشاء هويتك الآمنة...</p>
+    </div>
+
+    <!-- الشاشة الرئيسية -->
+    <div id="home-screen" class="hidden flex-col items-center justify-center min-h-screen p-6 relative z-10">
+        
+        <div class="text-center mb-8">
+            <i class="fa-solid fa-crown text-4xl gold-text mb-2"></i>
+            <h1 class="text-3xl font-black gold-text">VIP Connect</h1>
+            <p class="text-gray-300 text-sm mt-1">تطبيق الاتصال الفاخر والمشفر</p>
+        </div>
+
+        <div class="glass-panel w-full max-w-md rounded-3xl p-8 text-center mb-6">
+            <h2 class="text-gray-400 text-sm font-bold mb-2">المعرف الخاص بك (ID)</h2>
+            <div class="text-5xl font-black tracking-widest text-white mb-4" id="my-id-display">------</div>
+            <button onclick="copyId()" class="bg-white/10 hover:bg-white/20 text-white py-2 px-6 rounded-full text-sm font-bold transition">
+                <i class="fa-regular fa-copy ml-2"></i>نسخ المعرف
+            </button>
+        </div>
+
+        <div class="glass-panel w-full max-w-md rounded-3xl p-8">
+            <h2 class="text-gray-300 text-sm font-bold mb-4 text-center">اتصل بصديقك</h2>
+            <input type="text" id="target-id" placeholder="أدخل معرف الصديق (6 أرقام)" 
+                   class="w-full bg-black/30 border border-yellow-500/30 rounded-xl py-4 px-4 text-center text-xl text-white outline-none focus:border-yellow-500 mb-6 transition" maxlength="6">
+            
+            <div class="grid grid-cols-2 gap-4">
+                <button onclick="initiateCall('audio')" class="glass-panel hover:bg-white/10 text-white font-bold py-4 rounded-xl flex flex-col items-center gap-2 transition">
+                    <i class="fa-solid fa-phone text-2xl text-green-400"></i>
+                    <span>اتصال صوتي</span>
+                </button>
+                <button onclick="initiateCall('video')" class="gold-btn font-bold py-4 rounded-xl flex flex-col items-center gap-2">
+                    <i class="fa-solid fa-video text-2xl"></i>
+                    <span>اتصال فيديو</span>
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- نافذة الاتصال الوارد -->
+    <div id="incoming-call-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="glass-panel w-full max-w-sm rounded-3xl p-8 text-center border-yellow-500/50">
+            <div class="w-20 h-20 bg-yellow-500/20 rounded-full flex items-center justify-center mx-auto mb-4 animate-pulse">
+                <i class="fa-solid fa-phone-volume text-3xl gold-text"></i>
+            </div>
+            <h2 class="text-2xl font-bold text-white mb-2" id="caller-id">مكالمة واردة</h2>
+            <p class="text-gray-400 text-sm mb-8" id="call-type-text">يريد الاتصال بك...</p>
+            
+            <div class="flex justify-center gap-6">
+                <button onclick="rejectCall()" class="w-16 h-16 bg-red-500 hover:bg-red-600 rounded-full text-white text-2xl shadow-[0_0_15px_rgba(239,68,68,0.5)] transition">
+                    <i class="fa-solid fa-phone-slash"></i>
+                </button>
+                <button onclick="acceptCall()" class="w-16 h-16 bg-green-500 hover:bg-green-600 rounded-full text-white text-2xl shadow-[0_0_15px_rgba(34,197,94,0.5)] transition animate-bounce">
+                    <i class="fa-solid fa-phone"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- شاشة المكالمة النشطة -->
+    <div id="active-call-screen" class="hidden fixed inset-0 bg-black z-40">
+        <!-- فيديو الطرف الآخر -->
+        <video id="remote-video" autoplay playsinline></video>
+        
+        <!-- فيديو محلي -->
+        <video id="local-video" autoplay playsinline muted></video>
+
+        <!-- حالة المكالمة الصوتية (بديل للفيديو في حالة الاتصال الصوتي) -->
+        <div id="audio-only-ui" class="hidden absolute inset-0 flex flex-col items-center justify-center z-15 bg-gradient-to-b from-gray-900 to-black">
+            <div class="w-32 h-32 rounded-full border-4 border-yellow-500 flex items-center justify-center mb-6 shadow-[0_0_30px_rgba(212,175,55,0.3)]">
+                <i class="fa-solid fa-user text-5xl text-gray-400"></i>
+            </div>
+            <h2 class="text-2xl font-bold gold-text">مكالمة صوتية جارية</h2>
+            <p class="text-gray-400 mt-2" id="connected-id-text">متصل مع...</p>
+        </div>
+
+        <!-- أزرار التحكم -->
+        <div class="glass-panel call-controls">
+            <button id="btn-mute" onclick="toggleMute()" class="control-btn bg-white/20 text-white hover:bg-white/30">
+                <i class="fa-solid fa-microphone"></i>
+            </button>
+            <button onclick="endCall()" class="control-btn bg-red-500 text-white hover:bg-red-600 shadow-[0_0_15px_rgba(239,68,68,0.5)]">
+                <i class="fa-solid fa-phone-slash"></i>
+            </button>
+            <button id="btn-video" onclick="toggleVideo()" class="control-btn bg-white/20 text-white hover:bg-white/30">
+                <i class="fa-solid fa-video"></i>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // المتغيرات الأساسية
+        let peer;
+        let myId;
+        let localStream;
+        let currentCall;
+        let isAudioMuted = false;
+        let isVideoStopped = false;
+        let incomingCallObj = null;
+
+        // عناصر واجهة المستخدم
+        const UI = {
+            loader: document.getElementById('loader'),
+            home: document.getElementById('home-screen'),
+            myIdDisplay: document.getElementById('my-id-display'),
+            targetIdInput: document.getElementById('target-id'),
+            incomingModal: document.getElementById('incoming-call-modal'),
+            callerId: document.getElementById('caller-id'),
+            callTypeText: document.getElementById('call-type-text'),
+            activeCallScreen: document.getElementById('active-call-screen'),
+            remoteVideo: document.getElementById('remote-video'),
+            localVideo: document.getElementById('local-video'),
+            audioOnlyUi: document.getElementById('audio-only-ui'),
+            connectedIdText: document.getElementById('connected-id-text'),
+            btnMute: document.getElementById('btn-mute'),
+            btnVideo: document.getElementById('btn-video')
+        };
+
+        // توليد رقم عشوائي مكون من 6 أرقام
+        function generateId() {
+            return Math.floor(100000 + Math.random() * 900000).toString();
+        }
+
+        // تهيئة PeerJS
+        function initializePeer() {
+            myId = generateId();
+            
+            // استخدام سيرفرات PeerJS المجانية (يمكنك لاحقاً استبدالها بسيرفرك الخاص)
+            peer = new Peer(myId, {
+                debug: 2
+            });
+
+            peer.on('open', (id) => {
+                UI.myIdDisplay.innerText = id;
+                setTimeout(() => {
+                    UI.loader.style.display = 'none';
+                    UI.home.classList.remove('hidden');
+                    UI.home.classList.add('flex');
+                }, 1000);
+            });
+
+            // استقبال مكالمة
+            peer.on('call', (call) => {
+                incomingCallObj = call;
+                const isVideo = call.metadata && call.metadata.type === 'video';
+                
+                UI.callerId.innerText = `رقم: ${call.peer}`;
+                UI.callTypeText.innerText = isVideo ? "مكالمة فيديو واردة" : "مكالمة صوتية واردة";
+                
+                UI.incomingModal.classList.remove('hidden');
+                
+                // تشغيل نغمة رنين وهمية أو تفعيل الاهتزاز
+                if (navigator.vibrate) navigator.vibrate([500, 200, 500]);
+            });
+
+            peer.on('error', (err) => {
+                alert("حدث خطأ: " + err.type);
+            });
+        }
+
+        // بدء مكالمة (صوت أو فيديو)
+        async function initiateCall(type) {
+            const targetId = UI.targetIdInput.value.trim();
+            if (!targetId || targetId.length !== 6) {
+                alert("الرجاء إدخال معرف صحيح مكون من 6 أرقام.");
+                return;
+            }
+            if (targetId === myId) {
+                alert("لا يمكنك الاتصال بنفسك!");
+                return;
+            }
+
+            try {
+                // طلب صلاحيات الكاميرا والمايكروفون
+                localStream = await navigator.mediaDevices.getUserMedia({
+                    video: type === 'video',
+                    audio: true
+                });
+
+                setupLocalVideo(type);
+                
+                // إجراء الاتصال
+                currentCall = peer.call(targetId, localStream, { metadata: { type: type } });
+                setupCallEvents(currentCall, type, targetId);
+
+                showActiveCallScreen(type, targetId);
+
+            } catch (err) {
+                console.error("خطأ في الوصول للوسائط:", err);
+                alert("يرجى السماح بصلاحيات الكاميرا والميكروفون.");
+            }
+        }
+
+        // قبول المكالمة
+        async function acceptCall() {
+            UI.incomingModal.classList.add('hidden');
+            if (!incomingCallObj) return;
+
+            const type = incomingCallObj.metadata ? incomingCallObj.metadata.type : 'video';
+
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({
+                    video: type === 'video',
+                    audio: true
+                });
+
+                setupLocalVideo(type);
+                incomingCallObj.answer(localStream);
+                currentCall = incomingCallObj;
+                
+                setupCallEvents(currentCall, type, currentCall.peer);
+                showActiveCallScreen(type, currentCall.peer);
+
+            } catch (err) {
+                console.error(err);
+                alert("تعذر الوصول للكاميرا/المايكروفون.");
+                incomingCallObj.close();
+            }
+        }
+
+        // رفض المكالمة
+        function rejectCall() {
+            UI.incomingModal.classList.add('hidden');
+            if (incomingCallObj) {
+                incomingCallObj.close();
+                incomingCallObj = null;
+            }
+        }
+
+        // إعداد أحداث المكالمة الجارية
+        function setupCallEvents(call, type, remoteId) {
+            call.on('stream', (remoteStream) => {
+                UI.remoteVideo.srcObject = remoteStream;
+            });
+
+            call.on('close', () => {
+                endCallUI();
+            });
+
+            call.on('error', () => {
+                endCallUI();
+            });
+        }
+
+        // عرض شاشة المكالمة
+        function showActiveCallScreen(type, remoteId) {
+            UI.home.classList.add('hidden');
+            UI.home.classList.remove('flex');
+            UI.activeCallScreen.classList.remove('hidden');
+            
+            UI.connectedIdText.innerText = `متصل مع: ${remoteId}`;
+
+            if (type === 'audio') {
+                UI.audioOnlyUi.classList.remove('hidden');
+                UI.localVideo.classList.add('hidden');
+                UI.remoteVideo.classList.add('hidden');
+                UI.btnVideo.classList.add('opacity-50', 'pointer-events-none'); // تعطيل زر الكاميرا في المكالمة الصوتية
+            } else {
+                UI.audioOnlyUi.classList.add('hidden');
+                UI.localVideo.classList.remove('hidden');
+                UI.remoteVideo.classList.remove('hidden');
+                UI.btnVideo.classList.remove('opacity-50', 'pointer-events-none');
+            }
+        }
+
+        // إعداد الفيديو المحلي
+        function setupLocalVideo(type) {
+            UI.localVideo.srcObject = localStream;
+        }
+
+        // إنهاء المكالمة
+        function endCall() {
+            if (currentCall) {
+                currentCall.close();
+            }
+            endCallUI();
+        }
+
+        // إعادة ضبط واجهة المستخدم بعد المكالمة
+        function endCallUI() {
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+            }
+            UI.remoteVideo.srcObject = null;
+            UI.localVideo.srcObject = null;
+            
+            UI.activeCallScreen.classList.add('hidden');
+            UI.home.classList.remove('hidden');
+            UI.home.classList.add('flex');
+            
+            currentCall = null;
+            incomingCallObj = null;
+        }
+
+        // كتم / تشغيل الصوت
+        function toggleMute() {
+            if (!localStream) return;
+            isAudioMuted = !isAudioMuted;
+            localStream.getAudioTracks()[0].enabled = !isAudioMuted;
+            
+            if (isAudioMuted) {
+                UI.btnMute.innerHTML = '<i class="fa-solid fa-microphone-slash text-red-400"></i>';
+            } else {
+                UI.btnMute.innerHTML = '<i class="fa-solid fa-microphone"></i>';
+            }
+        }
+
+        // إيقاف / تشغيل الكاميرا
+        function toggleVideo() {
+            if (!localStream || !localStream.getVideoTracks()[0]) return;
+            isVideoStopped = !isVideoStopped;
+            localStream.getVideoTracks()[0].enabled = !isVideoStopped;
+            
+            if (isVideoStopped) {
+                UI.btnVideo.innerHTML = '<i class="fa-solid fa-video-slash text-red-400"></i>';
+            } else {
+                UI.btnVideo.innerHTML = '<i class="fa-solid fa-video"></i>';
+            }
+        }
+
+        // نسخ الـ ID
+        function copyId() {
+            navigator.clipboard.writeText(myId).then(() => {
+                const btn = event.currentTarget;
+                const originalHtml = btn.innerHTML;
+                btn.innerHTML = '<i class="fa-solid fa-check ml-2"></i>تم النسخ';
+                btn.classList.add('bg-green-500/50');
+                setTimeout(() => {
+                    btn.innerHTML = originalHtml;
+                    btn.classList.remove('bg-green-500/50');
+                }, 2000);
+            });
+        }
+
+        // بدء تشغيل التطبيق عند تحميل الصفحة
+        window.onload = () => {
+            initializePeer();
+        };
+    </script>
+</body>
+</html>
+
